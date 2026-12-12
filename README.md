@@ -24,3 +24,7 @@ python src/build_cache.py; python src/exp1_models.py; python src/run_experiment.
 python src/make_results_figs.py; python src/make_eda_air.py
 ```
 The dashboard lets you switch between the three result sets.
+
+
+## Check your own data
+Run the dashboard, choose *Mode -> Check my own data*, upload a CSV (sensor columns, optional time/temperature/humidity, optional reference column). Without reference values only a sudden-shift check is possible; slow drift needs reference spot checks and a span of days or more. SensEURCity experiment: `python src/fetch_senseur.py 10` then `python src/exp3_senseurcity.py`.

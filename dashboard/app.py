@@ -7,6 +7,43 @@ import plotly.graph_objects as go
 st.set_page_config(page_title="Gas sensor reliability", layout="wide")
 
 ROOT = Path(__file__).resolve().parents[1]
+
+import sys; sys.path.insert(0, str(ROOT / "src"))
+mode = st.sidebar.radio("Mode", ["Replay research results", "Check my own data"])
+if mode == "Check my own data":
+    from score_upload import score
+    st.title("Check my own sensor data")
+    st.warning("Slow drift cannot be confirmed from a few minutes of readings. Without reference values this tool only flags sudden shifts from your baseline period. With some reference values (even a few dozen spot checks) it estimates error and recommends an action.")
+    up = st.file_uploader("CSV file", type="csv")
+    if up is None:
+        sample = ROOT / "data" / "sample_upload.csv"
+        if sample.exists(): st.caption("No file? Try the demo: data/sample_upload.csv (SensEURCity unit 4047E7, NO2).")
+        use = sample.exists() and st.checkbox("Use demo file")
+        df0 = pd.read_csv(sample) if use else None
+    else: df0 = pd.read_csv(up)
+    if df0 is not None:
+        st.dataframe(df0.head(), width="stretch")
+        cols = list(df0.columns); num = [c for c in cols if pd.api.types.is_numeric_dtype(df0[c])]
+        tc = st.selectbox("Time column (optional)", ["(none)"] + cols); sc = st.multiselect("Sensor response columns", num, default=num[:3])
+        ec = st.multiselect("Temperature / humidity columns (optional)", [c for c in num if c not in sc])
+        rc_ = st.selectbox("Reference column (optional)", ["(none)"] + [c for c in num if c not in sc + ec])
+        bf = st.slider("Share of data used as baseline (calibrated period)", 0.1, 0.7, 0.3)
+        if sc and st.button("Analyse"):
+            try:
+                o = score(df0, sc, None if rc_ == "(none)" else rc_, ec, None if tc == "(none)" else tc, bf)
+                W = o["windows"]
+                st.write(f"{o['n_rows']} rows; baseline = first {o['n_baseline']}; window = {o['window']} rows" + (f"; time span {o['span']}" if o["span"] else ""))
+                if o["span"] and pd.Timedelta(o["span"]) < pd.Timedelta(days=1): st.error("Span under 24 h: results can only reflect short-term behaviour, not drift.")
+                if not o["has_reference"]: st.info("No usable reference values (need >=30 in the baseline and >=6 later): showing the reference-free shift check only.")
+                else: st.success(f"Tolerance tau = {o['tau']:.3f} (95th percentile of validation error in the baseline period).")
+                if len(W):
+                    f = go.Figure(go.Scatter(x=W.window, y=W["nmae"] if o["has_reference"] else W.shift_z_max, mode="lines+markers"))
+                    if o["has_reference"]: f.add_hline(y=o["tau"], line_dash="dash", line_color="#c0392b")
+                    f.update_layout(height=320, yaxis_title="normalised MAE vs reference" if o["has_reference"] else "max sensor shift (baseline SDs)", xaxis_title="window")
+                    st.plotly_chart(f, width="stretch"); st.dataframe(W, width="stretch", hide_index=True)
+                    st.subheader("Latest recommendation: " + str(W.recommendation.iloc[-1]).upper())
+            except Exception as e: st.error(str(e))
+    st.stop()
 DATASETS = {"UCI Gas Sensor Array Drift (Dataset 270)": "", "UCI Air Quality, with temperature/humidity": "_air", "UCI Air Quality, sensors only": "_air_noenv"}
 avail = {k: v for k, v in DATASETS.items() if (ROOT / "reports" / f"results{v}.json").exists()}
 ds = st.sidebar.selectbox("Dataset", list(avail))

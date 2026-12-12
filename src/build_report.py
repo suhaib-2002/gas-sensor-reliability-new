@@ -186,7 +186,8 @@ TABLE(["Module", "File", "Role"],
   ["Policies + simulator", "src/policy.py", "Policies A-D, bounds and the cost-accounting simulator."],
   ["Experiments", "src/exp1_models.py, run_experiment.py", "Experiment 1 and the full chronological evaluation (two splits, cost grid, ablations, tolerance sensitivity)."],
   ["Figures / report", "src/make_*.py, build_report.py", "All figures and this document, generated from results.json."],
-  ["Dashboard", "dashboard/app.py", "Streamlit app: history replay, error vs tau, risk, recommendation with reason, event history, policy comparison."]],
+  ["Dashboard", "dashboard/app.py", "Streamlit app: history replay, error vs tau, risk, recommendation with reason, event history, policy comparison; plus a Check-my-own-data mode (src/score_upload.py): upload a CSV, get a reference-free shift check and, if reference values exist, error vs tolerance and a recommendation."],
+  ["Upload scorer", "src/score_upload.py", "Baseline-period model + per-window shift z-score and reference error; states clearly that slow drift cannot be confirmed without reference values or long spans."]],
  widths=[3.7, 4.8, 7.9], fs=8.5)
 P("To run the Air Quality experiments set the environment variable GSR_DATASET=air (or air_noenv) before build_cache.py, exp1_models.py, run_experiment.py and make_results_figs.py; src/make_eda_air.py draws its exploratory figures. Run order for the drift benchmark: src/data.py, src/build_cache.py, src/exp1_models.py, src/run_experiment.py, src/make_eda.py, src/make_results_figs.py, src/build_report.py; dashboard: streamlit run dashboard/app.py. The complete evaluation takes about 8 minutes on a laptop.")
 
@@ -287,6 +288,19 @@ wa, wb = winners(RA, "A"), winners(RA, "B")
 P(f"Results mirror the drift benchmark. The proposed policy was not the cheapest in any cell of the cost grid (cheapest in Split A: {', '.join(f'{k} in {v} cells' for k, v in wa.items())}; in Split B: {', '.join(f'{k} in {v} cells' for k, v in wb.items())}). The risk model is no better than simple predictors on the onset task (differences of at most about 0.03 PR-AUC), and in the test months most rows are already positive (onset prevalence {ra['risk_test']['full']['prevalence_onset']:.2f} and {rb['risk_test']['full']['prevalence_onset']:.2f}), so there is little to predict. "
   f"A new, important observation: because fresh-model error rises from about September onwards (Figure 10), even recalibrating at every window left {ev_a:.0f}% (Split A) and {ev_b:.0f}% (Split B) of test windows above a tolerance fixed from the earlier months. When a recalibrated model cannot get back inside tolerance, the problem is the model's accuracy under changing conditions rather than staleness, and no recalibration schedule, however clever, can fix it. This argues for choosing tau from the application and for adding model re-training or sensor replacement to the action set. Removing temperature and humidity changed policy costs very little (Table 8), consistent with the concentration-model result.")
 
+
+# ============================================================ THIRD DATASET
+import json as _j
+RS = _j.load(open(ROOT / "reports" / "results_senseur.json")) if (ROOT / "reports" / "results_senseur.json").exists() else None
+if RS:
+    doc.add_heading("5.7 Third dataset: SensEURCity (field-deployed electrochemical sensors, multiple units)", 2)
+    P("SensEURCity [19, 20] contains 85 open low-cost AirSensEUR units deployed in Antwerp, Oslo and Zagreb in 2020-2021, with reference measurements only during co-location periods before and after deployment. We used 10 Antwerp units (hourly means, at least 40 valid minutes per hour) and three electrochemical targets: NO2, CO and NO. The ozone sensor signal is not included in the public release, so ozone was not evaluated. For each unit and target a Random Forest was calibrated on the first 28 days of the first co-location (inputs: the three electrochemical channels, temperature, relative humidity, absolute humidity), tested on the rest of that co-location ('fresh'), and then applied unchanged to the second co-location about 10 months later ('stale') or refitted on its first 14 days ('recalibrated'). Tolerance is the 95th percentile of the fresh-model 72-hour normalised error. Because no reference exists during the roughly eight deployment months, the monitoring policy simulation could not be run on this dataset; only this calibrate-deploy-verify check is possible.")
+    rows = [[t, f"{RS[t]['median']['fresh']:.2f}", f"{RS[t]['median']['stale']:.2f}", f"{RS[t]['median']['recal']:.2f}", f"{RS[t]['tau']:.2f}", f"{RS[t]['rho_shift_unit']:+.2f}"] for t in ["NO2", "CO", "NO"]]
+    TABLE(["Target", "Fresh nMAE", "Stale nMAE", "Recalibrated nMAE", "Tolerance tau", "Spearman: input shift vs error (units)"], rows, widths=[2.2, 2.4, 2.4, 3.2, 2.6, 4.2], fs=8.5)
+    P("Table 9. Median across 10 Antwerp units. nMAE is MAE divided by the median reference concentration of each unit.", italic=True, size=9)
+    FIGURE("fig_senseur.png", 15.5)
+    P("Observations (10 units, one city, so descriptive only): error increased between co-locations (most for NO), recalibration helped only for NO and not for NO2 or CO, and no unit's median error exceeded the tolerance in a way that would have triggered recalibration. The label-free input-shift indicator correlated inconsistently with error across gases (Spearman between units from -0.41 to +0.48, n = 10), so it is not a reliable stand-alone drift detector. These results again do not support a claim that predictive recalibration outperforms simple reference-based checks.")
+
 # ============================================================ DISCUSSION
 doc.add_heading("6. Discussion, Limitations and Future Work", 1)
 doc.add_heading("6.1 What the results do and do not show", 2)
@@ -329,7 +343,9 @@ refs = ["Vergara, A., Vembu, S., Ayhan, T., Ryan, M. A., Homer, M. L., & Huerta,
  "Tancev, G. (2021). Relevance of drift components and unit-to-unit variability in the predictive maintenance of low-cost electrochemical sensor systems in air quality monitoring. Sensors, 21(9), 3298. https://doi.org/10.3390/s21093298",
  "D'Elia, G., Ferro, M., Sommella, P., Ferlito, S., De Vito, S., & Di Francia, G. (2024). Concept drift mitigation in low-cost air quality monitoring networks. Sensors, 24(9), 2786. https://doi.org/10.3390/s24092786",
  "De Vito, S., Massera, E., Piga, M., Martinotto, L., & Di Francia, G. (2008). On field calibration of an electronic nose for benzene estimation in an urban pollution monitoring scenario. Sensors and Actuators B: Chemical, 129(2), 750-757. https://doi.org/10.1016/j.snb.2007.09.060",
- "De Vito, S. (2008). Air Quality [Dataset]. UCI Machine Learning Repository (CC BY 4.0). https://doi.org/10.24432/C59K5F"]
+ "De Vito, S. (2008). Air Quality [Dataset]. UCI Machine Learning Repository (CC BY 4.0). https://doi.org/10.24432/C59K5F",
+ "Van Poppel, M., Schneider, P., Peters, J., Yatkin, S., Gerboles, M., Matheeussen, C., Bartonova, A., Davila, S., Signorini, M., Vogt, M., Dauge, F. R., Skaar, J. S., & Haugen, R. (2023). SensEURCity: A multi-city air quality dataset collected for 2020/2021 using open low-cost sensor systems. Scientific Data, 10, 322. https://doi.org/10.1038/s41597-023-02135-w",
+ "Yatkin, S., Gerboles, M., Van Poppel, M., Schneider, P., Peters, J., Matheeussen, C., Bartonova, A., Davila, S., et al. (2023). SensEURCity: A multi-city air quality dataset collected using networks of open low-cost sensor systems [Dataset]. Zenodo (CC BY 4.0). https://doi.org/10.5281/zenodo.7669644"]
 for i, r in enumerate(refs, 1):
     p = doc.add_paragraph(f"[{i}] {r}"); p.paragraph_format.left_indent = Cm(0.8); p.paragraph_format.first_line_indent = Cm(-0.8); p.paragraph_format.space_after = Pt(3)
     for run in p.runs: run.font.size = Pt(9.5)
