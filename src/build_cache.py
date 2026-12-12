@@ -9,6 +9,6 @@ print("windows", df.win.max()+1, "scale", scale)
 T = build_tables(df, feats, scale)
 bw = df.groupby("win").batch.first().values
 cache = dict(T=T, bw=bw, scale=scale, win_n=df.groupby("win").size().values)
-pickle.dump(cache, open(str(ROOT/"models"/"cache.pkl"), "wb"))
-df[["batch","order","gas_id","gas","conc_ppmv","win"]].to_csv(str(ROOT/"data"/"windows_index.csv"), index=False)
+pickle.dump(cache, open(str(ROOT/"models"/f"cache{SUFFIX}.pkl"), "wb"))
+df[["batch","order","gas_id","gas","conc_ppmv","win"]].to_csv(str(ROOT/"data"/f"windows_index{SUFFIX}.csv"), index=False)
 print("done", round(time.time()-t), "s")

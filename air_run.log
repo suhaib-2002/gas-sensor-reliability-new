@@ -1,0 +1,27 @@
+  [A] A. Fixed interval: 7 cfgs, 0s
+  [A] B. Raw-response threshold: 6 cfgs, 0s
+  [A] C. Error threshold (reactive): 8 cfgs, 0s
+  [A] D. Reliability-aware (proposed): 93 cfgs, 24s
+  [A] Never recalibrate: 1 cfgs, 24s
+  [A] Recalibrate every window: 1 cfgs, 24s
+  [A] D-logistic: 45 cfgs, 25s
+  [A] D-no_obs: 45 cfgs, 43s
+  [A] D-no_labelfree: 45 cfgs, 58s
+  [A] D-no_age: 45 cfgs, 73s
+  [A] D-no_uncertainty: 45 cfgs, 89s
+  [A] D-no_shift: 45 cfgs, 107s
+  [A] D-no_verify_persist: 7 cfgs, 109s
+  [B] A. Fixed interval: 7 cfgs, 0s
+  [B] B. Raw-response threshold: 6 cfgs, 0s
+  [B] C. Error threshold (reactive): 8 cfgs, 0s
+  [B] D. Reliability-aware (proposed): 93 cfgs, 25s
+  [B] Never recalibrate: 1 cfgs, 25s
+  [B] Recalibrate every window: 1 cfgs, 25s
+  [B] D-logistic: 45 cfgs, 29s
+  [B] D-no_obs: 45 cfgs, 45s
+  [B] D-no_labelfree: 45 cfgs, 68s
+  [B] D-no_age: 45 cfgs, 84s
+  [B] D-no_uncertainty: 45 cfgs, 108s
+  [B] D-no_shift: 45 cfgs, 129s
+  [B] D-no_verify_persist: 7 cfgs, 129s
+saved

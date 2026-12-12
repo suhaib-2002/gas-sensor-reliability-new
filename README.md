@@ -15,3 +15,12 @@ streamlit run dashboard/app.py
 ```
 Decision support for research only; not a certified calibration instrument. Costs are simulated assumptions.
 See the report for limitations (no temperature/humidity, maintenance log or reference uncertainty in the benchmark).
+
+## Second dataset: UCI Air Quality (reference analyser + temperature/humidity)
+Download https://archive.ics.uci.edu/dataset/360/air+quality (DOI 10.24432/C59K5F), extract `AirQualityUCI.csv` into `data/raw_air/`, then:
+```
+set GSR_DATASET=air          # or air_noenv for sensor responses only (PowerShell: $env:GSR_DATASET="air")
+python src/build_cache.py; python src/exp1_models.py; python src/run_experiment.py A B
+python src/make_results_figs.py; python src/make_eda_air.py
+```
+The dashboard lets you switch between the three result sets.

@@ -11,6 +11,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 from config import *
 from pipeline import load, make_windows
+from data_air import SENSORS
 try:
     from xgboost import XGBRegressor
 except Exception: XGBRegressor = None
@@ -29,9 +30,16 @@ M = {"Calibration curve (1 feature)": CalCurve, "Ridge": lambda: make_pipeline(S
      "Gradient Boosting (HGB)": lambda: HistGradientBoostingRegressor(max_depth=3, max_iter=100, learning_rate=0.08, random_state=0)}
 if XGBRegressor: M["XGBoost"] = lambda: XGBRegressor(n_estimators=100, max_depth=3, learning_rate=0.08, subsample=0.8, n_jobs=4, verbosity=0)
 
+NB = int(df.batch.max())
+# Air-quality only: same Random Forest without the temperature/humidity inputs (environmental-compensation ablation)
+SUBSET = {}
+if DATASET.startswith("air") and DATASET == "air":
+    M["Random Forest (sensors only, no T/RH)"] = M["Random Forest"]; SUBSET["Random Forest (sensors only, no T/RH)"] = SENSORS
+    M["Ridge (sensors only, no T/RH)"] = M["Ridge"]; SUBSET["Ridge (sensors only, no T/RH)"] = SENSORS
+
 def run(mode):
     rows = []
-    for b in range(2, 11):
+    for b in range(2, NB + 1):
         te = df[df.batch == b]
         cal_all = df[df.batch == 1] if mode == "stale" else df[df.batch < b]
         cal = cal_all.groupby("gas_id", group_keys=False).tail(N_CAL_PER_GAS)
@@ -40,13 +48,13 @@ def run(mode):
             for g in te.gas_id.unique():
                 d = cal[cal.gas_id == g]
                 if len(d) < 10: continue
-                m = mk().fit(d[feats].values, d.conc_ppmv.values); ii = (te.gas_id == g).values
-                pred[ii] = np.ravel(m.predict(te.loc[ii, feats].values))
+                ff = SUBSET.get(name, feats); m = mk().fit(d[ff].values, d.conc_ppmv.values); ii = (te.gas_id == g).values
+                pred[ii] = np.ravel(m.predict(te.loc[ii, ff].values))
             ok = ~np.isnan(pred); y = te.conc_ppmv.values[ok]; p = pred[ok]; sc = te.gas_id[ok].map(scale).values
             rows.append(dict(mode=mode, model=name, batch=b, n=int(ok.sum()), mae=np.abs(p - y).mean(), rmse=np.sqrt(((p - y) ** 2).mean()), nmae=(np.abs(p - y) / sc).mean()))
     return pd.DataFrame(rows)
 res = pd.concat([run("stale"), run("recalibrated")])
-res.to_csv(ROOT / "reports" / "exp1_by_batch.csv", index=False)
+res.to_csv(ROOT / "reports" / f"exp1_by_batch{SUFFIX}.csv", index=False)
 def pool(g): return pd.Series(dict(mae=np.average(g.mae, weights=g.n), rmse=np.sqrt(np.average(g.rmse ** 2, weights=g.n)), nmae=np.average(g.nmae, weights=g.n)))
-summ = res.groupby(["mode", "model"]).apply(pool).reset_index(); summ.to_csv(ROOT / "reports" / "exp1_summary.csv", index=False)
+summ = res.groupby(["mode", "model"]).apply(pool).reset_index(); summ.to_csv(ROOT / "reports" / f"exp1_summary{SUFFIX}.csv", index=False)
 print(summ.round(3).to_string())

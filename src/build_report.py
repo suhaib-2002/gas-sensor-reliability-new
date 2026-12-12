@@ -20,6 +20,15 @@ def e1(mode, model): return S1[(S1["mode"] == mode) & (S1.model == model)].iloc[
 def rk(sp, k, f): return R[sp]["risk_test"][k][f]
 def bs(sp, k, f): return R[sp]["risk_test_baselines"][k][f]
 REACT, AGE = "reactive: last observed error > tau", "age only (windows since calibration)"
+RA = json.load(open(ROOT / "reports" / "results_air.json")); RN = json.load(open(ROOT / "reports" / "results_air_noenv.json"))
+S2 = pd.read_csv(ROOT / "reports" / "exp1_summary_air.csv")
+def ptx(RR, sp, pol, cr=10, co=2):
+    t = pd.DataFrame(RR[sp]["policy_table"]); return t[(t.policy == pol) & (t.c_recal == cr) & (t.c_oot == co)].iloc[0]
+def winners(RR, sp):
+    nm = ["A. Fixed interval", "B. Raw-response threshold", "C. Error threshold (reactive)", "D. Reliability-aware (proposed)", "Never recalibrate"]
+    t = pd.DataFrame(RR[sp]["policy_table"]); t = t[t.policy.isin(nm)]
+    return t.loc[t.groupby(["c_recal", "c_oot"]).cost.idxmin()].policy.value_counts().to_dict()
+def e2(mode, model): return S2[(S2["mode"] == mode) & (S2.model == model)].iloc[0]
 
 doc = Document()
 st = doc.styles["Normal"]; st.font.name = "Calibri"; st.font.size = Pt(11); st.element.rPr.rFonts.set(qn("w:eastAsia"), "Calibri")
@@ -78,6 +87,7 @@ P("Low-cost gas sensors drift: the same gas concentration produces different res
 P(f"Main findings. (1) Drift is large and irregular: a Random Forest concentration model reaches a pooled MAE of {e1('stale','Random Forest').mae:.0f} ppmv across batches 2-10, and the error of a frozen model grows non-monotonically after calibration. "
   f"(2) The learned future-risk model did not generalise convincingly across batches: for the 'onset' task (error currently within tolerance) its PR-AUC was {rk('A','full','pr_auc_onset'):.2f} (Split A) and {rk('B','full','pr_auc_onset'):.2f} (Split B) against a chance level of {rk('A','full','prevalence_onset'):.2f}, and a trivial 'time since calibration' predictor scored higher ({bs('A',AGE,'pr_auc_onset'):.2f} and {bs('B',AGE,'pr_auc_onset'):.2f}). "
   f"(3) In the simulated maintenance comparison the proposed predictive policy did not beat simple baselines; a reactive policy that recalibrates when the sparsely observed reference error exceeds the tolerance was the most robust active policy (simulated cost {pt('A',C_).cost:.2f} vs {pt('A',D_).cost:.2f} for the proposed policy, Split A, base scenario). "
+  "A second public dataset with a co-located reference analyser, temperature and humidity (UCI Air Quality, 13 months of hourly data) gave the same overall conclusion: the predictive policy did not beat simple alternatives, and adding temperature and humidity to the concentration model brought no clear benefit. "
   "These are honest, reproducible negative results for the predictive component, together with a reusable evaluation framework and a clear account of what data (temperature, humidity, sensor-level maintenance logs, a reference analyser) would be needed to test the idea properly.", after=8)
 
 # ============================================================ PROBLEM STATEMENT
@@ -130,9 +140,11 @@ TABLE(["Field in this study", "Source", "Notes"],
   ["Reference-instrument uncertainty", "NOT AVAILABLE", "Reference labels treated as exact."]], widths=[4.2, 4.4, 7.8], fs=8.5)
 FIGURE("fig_eda.png", 16.3)
 P("Figure 4 shows that the same stimulus (ethanol, 100 ppmv) produces very different sensor-1 responses in different batches (panel b) and that the input distribution moves away from batch 1 (panel c). The benchmark exhibits strong drift, but individual measurements cannot be separated into 'ageing' and 'other batch effects'.", italic=True, size=9.5)
+P("Second benchmark (added to cover what the drift benchmark lacks): UCI Air Quality (DOI 10.24432/C59K5F; De Vito et al. [17,18]). It contains hourly averages from an Italian city road-level site, March 2004 to April 2005 (9,357 hourly records): five low-cost metal-oxide sensor responses (PT08.S1-S5), reference concentrations from a co-located certified analyser (CO, benzene, NO2, NOx; NMHC is 90% missing and is not used), and temperature, relative and absolute humidity. Missing values are coded -200. After removing hours with missing sensor or environment readings, 8,991 hours remain; each (hour, target) pair with a reference value is one sample. This dataset has real timestamps, reference values and environmental variables, so it allows an environmental-compensation ablation; it does not contain maintenance events, individual sensor IDs or reference-instrument uncertainty, and it covers a single multisensor device at a single site.")
+FIGURE("fig_eda_air.png", 16.3)
 doc.add_heading("3.3 Monitoring windows, preprocessing and chronology", 2)
 BL(["Data are checked for type, missing values, duplicates and plausibility; raw files are never modified.",
-    "Measurements are grouped into consecutive monitoring windows of 100 samples that never cross a batch boundary (remainders of 50 or more samples form their own window; smaller ones are merged). This gives 139 windows.",
+    "Measurements are grouped into consecutive monitoring windows of 100 samples that never cross a batch boundary (remainders of 50 or more samples form their own window; smaller ones are merged). This gives 139 windows. For the Air Quality data a window is 72 hours inside one calendar month (small remainders merged), giving 135 windows, and the calendar month plays the role of the batch.",
     "No random splitting: adjacent measurements share drift state and would leak information. All splits, scaling, thresholds and models respect time order.",
     "Every quantity used by a model at window t is computed from data observed up to window t."])
 doc.add_heading("3.4 Concentration model and measurement error", 2)
@@ -176,11 +188,11 @@ TABLE(["Module", "File", "Role"],
   ["Figures / report", "src/make_*.py, build_report.py", "All figures and this document, generated from results.json."],
   ["Dashboard", "dashboard/app.py", "Streamlit app: history replay, error vs tau, risk, recommendation with reason, event history, policy comparison."]],
  widths=[3.7, 4.8, 7.9], fs=8.5)
-P("Run order: src/data.py, src/build_cache.py, src/exp1_models.py, src/run_experiment.py, src/make_eda.py, src/make_results_figs.py, src/build_report.py; dashboard: streamlit run dashboard/app.py. The complete evaluation takes about 8 minutes on a laptop.")
+P("To run the Air Quality experiments set the environment variable GSR_DATASET=air (or air_noenv) before build_cache.py, exp1_models.py, run_experiment.py and make_results_figs.py; src/make_eda_air.py draws its exploratory figures. Run order for the drift benchmark: src/data.py, src/build_cache.py, src/exp1_models.py, src/run_experiment.py, src/make_eda.py, src/make_results_figs.py, src/build_report.py; dashboard: streamlit run dashboard/app.py. The complete evaluation takes about 8 minutes on a laptop.")
 
 # ============================================================ RESULTS
 doc.add_heading("5. Results", 1)
-P("All numbers below come from the chronological evaluation described above and are reproducible from the supplied code. They are results on one public benchmark with simulated maintenance costs; they do not demonstrate field reliability or real maintenance savings.", italic=True)
+P("All numbers below come from the chronological evaluation described above and are reproducible from the supplied code. They are results on two public benchmarks with simulated maintenance costs; they do not demonstrate field reliability or real maintenance savings.", italic=True)
 doc.add_heading("5.1 Experiment 1: concentration estimation under drift", 2)
 rows = []
 for m in ["Random Forest", "Gradient Boosting (HGB)", "Ridge", "Calibration curve (1 feature)", "XGBoost", "PLS (5 comp.)"]:
@@ -235,16 +247,58 @@ for k, key, lab in ab:
 TABLE(["Variant", "A: onset PR-AUC", "A: cost", "B: onset PR-AUC", "B: cost"], rows, widths=[6.4, 2.4, 2.2, 2.4, 2.2], fs=8.5)
 P("Table 5. Ablations (policy re-tuned on validation for each variant). An environmental-feature ablation was impossible: the benchmark has no temperature or humidity. Differences between variants are inconsistent between splits and within noise; no component can be shown to contribute.", italic=True, size=9)
 
+
+# ============================================================ SECOND DATASET
+doc.add_heading("5.6 Second dataset: UCI Air Quality (reference analyser, temperature and humidity)", 2)
+P("The whole pipeline was re-run unchanged on the Air Quality data to test whether the conclusions depend on the drift benchmark. Differences: the monitored unit is a five-sensor low-cost device measuring four targets (CO, benzene, NO2, NOx) against a reference analyser; windows are 72 hours; the chronological splits use calendar months (Split A: train March-September 2004, validation October-December, test January-April 2005; Split B: train March-August, validation September-November, test December-April); and the deployed concentration model uses the five sensor responses plus temperature, relative humidity and absolute humidity ('with environment'). The same pipeline was also run with sensor responses only ('no environment') to measure the value of environmental compensation. Tolerance, costs, grids and baselines follow the same rules as before; tolerance is again the 95th percentile of fresh-model error over the training months.")
+doc.add_heading("Concentration estimation and environmental compensation", 3)
+mods = ["XGBoost", "PLS (5 comp.)", "Calibration curve (1 feature)", "Random Forest", "Random Forest (sensors only, no T/RH)", "Ridge", "Ridge (sensors only, no T/RH)", "Gradient Boosting (HGB)"]
+rows = [[m, f"{e2('stale', m).nmae:.2f}", f"{e2('recalibrated', m).nmae:.2f}"] for m in mods]
+TABLE(["Model (Air Quality, months 2-14 pooled)", "Stale nMAE", "Recalibrated nMAE"], rows, widths=[8.4, 3.5, 3.9], fs=8.5, hl=[3, 4])
+P("Table 6. Normalised MAE across the four targets. 'Stale': calibrated once on the first month; 'Recalibrated': calibrated before each month on the most recent 100 reference hours per target.", italic=True, size=9)
+FIGURE("fig_exp1_air.png", 15.5)
+P(f"Unlike the drift benchmark, recalibration with recent reference data clearly helps here (Random Forest nMAE {e2('stale','Random Forest').nmae:.2f} stale vs {e2('recalibrated','Random Forest').nmae:.2f} recalibrated). Adding temperature and humidity did not improve the Random Forest ({e2('recalibrated','Random Forest').nmae:.3f} with vs {e2('recalibrated','Random Forest (sensors only, no T/RH)').nmae:.3f} without) and helped Ridge only modestly ({e2('recalibrated','Ridge').nmae:.3f} vs {e2('recalibrated','Ridge (sensors only, no T/RH)').nmae:.3f}). With these sensors and this single site, environmental compensation is therefore not demonstrated to matter once the model is recalibrated recently; this is a finding about this dataset, not a general statement about humidity effects.")
+doc.add_heading("Error dynamics, risk prediction and policies", 3)
+FIGURE("fig_error_drift_air.png", 16.3)
+ra, rb = RA["A"], RA["B"]
+TABLE(["Air Quality, test period", "Split A", "Split B"],
+ [["Tolerance tau (normalised)", f"{ra['tau']:.2f}", f"{rb['tau']:.2f}"],
+  ["Risk model PR-AUC, all rows", f"{ra['risk_test']['full']['pr_auc']:.2f}", f"{rb['risk_test']['full']['pr_auc']:.2f}"],
+  ["Risk model PR-AUC, onset subset", f"{ra['risk_test']['full']['pr_auc_onset']:.2f}", f"{rb['risk_test']['full']['pr_auc_onset']:.2f}"],
+  ["'Age only' PR-AUC, onset subset", f"{ra['risk_test_baselines'][AGE]['pr_auc_onset']:.2f}", f"{rb['risk_test_baselines'][AGE]['pr_auc_onset']:.2f}"],
+  ["'Last observed error > tau' PR-AUC, onset", f"{ra['risk_test_baselines'][REACT]['pr_auc_onset']:.2f}", f"{rb['risk_test_baselines'][REACT]['pr_auc_onset']:.2f}"],
+  ["Chance level (onset prevalence)", f"{ra['risk_test']['full']['prevalence_onset']:.2f}", f"{rb['risk_test']['full']['prevalence_onset']:.2f}"],
+  ["Brier score (proposed risk model)", f"{ra['risk_test']['full']['brier']:.2f}", f"{rb['risk_test']['full']['brier']:.2f}"],
+  ["Tolerance crossings warned in advance (alert at 0.5)", f"{ra['lead']['detected']} of {ra['lead']['n_cross']}", f"{rb['lead']['detected']} of {rb['lead']['n_cross']}"]],
+ widths=[8.6, 3.6, 3.6], fs=8.5)
+P("Table 7. Future-risk prediction, Air Quality (with environment).", italic=True, size=9)
+FIGURE("fig_risk_air.png", 16.3)
+rows = []
+for lab, RR in [("with T/RH", RA), ("sensors only", RN)]:
+    for sp in "AB":
+        for pn in names:
+            r = ptx(RR, sp, pn); rows.append([lab, sp, pn, r.config, f"{r.cost:.2f} [{r.ci_lo:.2f}, {r.ci_hi:.2f}]", f"{r.recal_per100:.1f}", f"{r.oot_pct:.0f}%"])
+TABLE(["Model inputs", "Split", "Policy", "Config tuned on validation", "Cost/window [95% CI]", "Recal./100 win.", "Windows > tau"], rows, widths=[2.0, 1.0, 4.4, 3.2, 3.2, 1.6, 1.6], fs=7.5)
+P("Table 8. Air Quality, base cost scenario (C_R = 10, C_O = 2), held-out test months.", italic=True, size=9)
+FIGURE("fig_policy_air.png", 16.5)
+FIGURE("fig_traces_air.png", 15.5)
+ev_a = ptx(RA, "A", "Recalibrate every window").oot_pct; ev_b = ptx(RA, "B", "Recalibrate every window").oot_pct
+wa, wb = winners(RA, "A"), winners(RA, "B")
+P(f"Results mirror the drift benchmark. The proposed policy was not the cheapest in any cell of the cost grid (cheapest in Split A: {', '.join(f'{k} in {v} cells' for k, v in wa.items())}; in Split B: {', '.join(f'{k} in {v} cells' for k, v in wb.items())}). The risk model is no better than simple predictors on the onset task (differences of at most about 0.03 PR-AUC), and in the test months most rows are already positive (onset prevalence {ra['risk_test']['full']['prevalence_onset']:.2f} and {rb['risk_test']['full']['prevalence_onset']:.2f}), so there is little to predict. "
+  f"A new, important observation: because fresh-model error rises from about September onwards (Figure 10), even recalibrating at every window left {ev_a:.0f}% (Split A) and {ev_b:.0f}% (Split B) of test windows above a tolerance fixed from the earlier months. When a recalibrated model cannot get back inside tolerance, the problem is the model's accuracy under changing conditions rather than staleness, and no recalibration schedule, however clever, can fix it. This argues for choosing tau from the application and for adding model re-training or sensor replacement to the action set. Removing temperature and humidity changed policy costs very little (Table 8), consistent with the concentration-model result.")
+
 # ============================================================ DISCUSSION
 doc.add_heading("6. Discussion, Limitations and Future Work", 1)
 doc.add_heading("6.1 What the results do and do not show", 2)
-BL([("Hypothesis not supported on this benchmark. ", "The predictive, reliability-aware policy did not reduce simulated maintenance cost relative to simple baselines, and the learned risk model did not beat a time-since-calibration predictor on onset prediction. We do not claim reduced recalibrations or maintenance savings."),
+BL([("Hypothesis not supported on either benchmark. ", "The predictive, reliability-aware policy did not reduce simulated maintenance cost relative to simple baselines on the drift benchmark or on the Air Quality data, and the learned risk model did not beat a time-since-calibration predictor on onset prediction. We do not claim reduced recalibrations or maintenance savings."),
+    ("Environmental compensation not demonstrated. ", "On the Air Quality data, adding temperature and humidity to the concentration model gave no clear gain for Random Forest and a small one for Ridge; policy costs were essentially unchanged. This covers one device and one site only."),
+    ("Tolerance matters as much as the schedule. ", "On the Air Quality data a tolerance fixed from early months was exceeded in many later windows even with continuous recalibration, so the limiting factor was model accuracy under changing conditions, not calibration staleness."),
     ("A strong, cheap baseline emerged. ", "Tracking the sparsely observed reference error against a pre-declared tolerance and recalibrating when it is exceeded (policy C) was the most robust of the active policies across both splits and tolerance definitions (doing nothing is cheapest in the half of the cost grid where out-of-tolerance operation is cheap or recalibration is expensive). Measuring reliability against a reference mattered more here than predicting it."),
     ("Why prediction struggled (hypotheses, not proven). ", "(i) Very few independent time points: 139 windows from 10 batches; (ii) regime shifts between batches change the base rate of exceedance; (iii) batch boundaries cause jumps that are not predictable from within-batch history; (iv) the label-free indicators are crude; (v) no environmental or operating-hour data exist in the benchmark."),
     ("Useful by-products. ", "A reproducible chronological evaluation framework with explicit costs, reference sparsity and ablations; evidence that Random Forest is the most drift-tolerant concentration model among those tested; evidence that recalibrating with stale (older-batch) references does not help.")])
 doc.add_heading("6.2 Limitations", 2)
-BL(["Single public benchmark; one sensor array rather than individual sensors with IDs; within-batch order assumed chronological; batch-level time only.",
-    "No temperature, humidity, operating-hour, maintenance-event or reference-uncertainty data; environmental compensation and real maintenance savings are not evaluated.",
+BL(["Two public benchmarks, each with a single sensor array or device rather than many individually identified sensors; within-batch order assumed chronological in the drift benchmark; the Air Quality data are hourly averages from one road-side site.",
+    "The drift benchmark has no temperature, humidity, operating-hour, maintenance-event or reference-uncertainty data. The Air Quality data adds temperature and humidity and real timestamps but is one device at one site over 13 months, with no maintenance log or reference uncertainty. Real maintenance savings are not evaluated on either.",
     "Reference checks are simulated by sampling labelled measurements; costs are assumptions. Protocol revision: the tolerance rule (95th percentile of fresh-model error) and the base cost scenario were fixed after an initial exploratory run showed that a looser rule (1.5 x median) labelled 96% of rows positive; that exploratory run printed test-period numbers, so the tolerance/cost design is not fully blind to the test data. Thresholds, models and baselines were nevertheless fitted on training/validation windows only.",
     "Small test sets (about 40 windows per split), overlapping simulation starts and wide confidence intervals. The proposed policy's search grid was widened once after validation showed tuned values at its edge; reported results use the widened grid.",
     "Tolerance tau is data-derived, not application-derived."])
@@ -254,7 +308,7 @@ BL(["Collect the supplementary controlled dataset: low-cost sensors with known I
     "Replace assumed costs with stakeholder cost data; derive tau from the intended application.",
     "Evaluate on additional public drift datasets and compare with drift-compensation methods followed by the same decision policy."])
 doc.add_heading("6.4 Conclusion", 2)
-P("This study formulated measurement reliability, rather than signal drift or classification accuracy, as the target of a maintenance decision framework, built an end-to-end prototype, and evaluated it with strict chronological protocols and transparent costs. On the UCI drift benchmark the predictive component did not outperform simple reference-based thresholds, so the practical recommendation from this evidence is to monitor sparse reference error against a justified tolerance. The framework, code and the explicit list of missing data provide a basis for a controlled follow-up experiment that could properly test the predictive idea.")
+P("This study formulated measurement reliability, rather than signal drift or classification accuracy, as the target of a maintenance decision framework, built an end-to-end prototype, and evaluated it with strict chronological protocols and transparent costs. On both the UCI drift benchmark and the UCI Air Quality data the predictive component did not outperform simple baselines, so the practical recommendation from this evidence is to monitor sparse reference error against a justified tolerance. The framework, code and the explicit list of missing data provide a basis for a controlled follow-up experiment that could properly test the predictive idea.")
 
 # ============================================================ REFERENCES
 doc.add_heading("References", 1)
@@ -273,7 +327,9 @@ refs = ["Vergara, A., Vembu, S., Ayhan, T., Ryan, M. A., Homer, M. L., & Huerta,
  "Krayden, A., Avraham, M., Ashkar, H., Blank, T., Stolyarova, S., & Nemirovsky, Y. (2025). TinyML-based real-time drift compensation for gas sensors using spectral-temporal neural networks. Chemosensors, 13(7), 223. https://doi.org/10.3390/chemosensors13070223",
  "Li, R., Li, Z., Kofi, B. A., Sun, J., He, Y., & Jiao, M. (2026). A comprehensive review of algorithms for drift compensation in metal oxide semiconductor gas sensor arrays. Chemosensors, 14(6), 143. https://doi.org/10.3390/chemosensors14060143",
  "Tancev, G. (2021). Relevance of drift components and unit-to-unit variability in the predictive maintenance of low-cost electrochemical sensor systems in air quality monitoring. Sensors, 21(9), 3298. https://doi.org/10.3390/s21093298",
- "D'Elia, G., Ferro, M., Sommella, P., Ferlito, S., De Vito, S., & Di Francia, G. (2024). Concept drift mitigation in low-cost air quality monitoring networks. Sensors, 24(9), 2786. https://doi.org/10.3390/s24092786"]
+ "D'Elia, G., Ferro, M., Sommella, P., Ferlito, S., De Vito, S., & Di Francia, G. (2024). Concept drift mitigation in low-cost air quality monitoring networks. Sensors, 24(9), 2786. https://doi.org/10.3390/s24092786",
+ "De Vito, S., Massera, E., Piga, M., Martinotto, L., & Di Francia, G. (2008). On field calibration of an electronic nose for benzene estimation in an urban pollution monitoring scenario. Sensors and Actuators B: Chemical, 129(2), 750-757. https://doi.org/10.1016/j.snb.2007.09.060",
+ "De Vito, S. (2008). Air Quality [Dataset]. UCI Machine Learning Repository (CC BY 4.0). https://doi.org/10.24432/C59K5F"]
 for i, r in enumerate(refs, 1):
     p = doc.add_paragraph(f"[{i}] {r}"); p.paragraph_format.left_indent = Cm(0.8); p.paragraph_format.first_line_indent = Cm(-0.8); p.paragraph_format.space_after = Pt(3)
     for run in p.runs: run.font.size = Pt(9.5)
@@ -287,9 +343,14 @@ TABLE(["Item", "Value"],
   ["Windows", "139 windows; windows per batch 1..10: 4, 12, 16, 2, 2, 23, 36, 3, 5, 36"],
   ["Calibration campaign", "latest 100 labelled samples per gas up to the current window"],
   ["Horizon H", "3 windows"],
+  ["Air Quality data", "AirQualityUCI.csv; 8,991 usable hours; targets CO, C6H6, NO2, NOx; 135 windows of 72 h; months 1-14 (Mar-2004 to Apr-2005); Split A 1-7 / 8-10 / 11-14, Split B 1-6 / 7-9 / 10-14; env features T, RH, AH"],
   ["Reference sampling", "10% routine, 30% monitor, 100% verify; seeds 0-4 (evaluation), 100-102 (risk-model training)"],
   ["Splits", "A: 1-6 / 7-8 / 9-10; B: 1-5 / 6-7 / 8-10"],
   ["Cost scenarios", "C_R in {5,10,20}, C_O in {0.5,1,2,4}; C_V = 0.2 C_R, C_M = 0.05 C_R; base = (10, 2)"],
   ["Software", "Python 3, pandas, NumPy, scikit-learn, XGBoost, matplotlib, Streamlit"]], widths=[4, 12.4], fs=8.5)
-doc.save(ROOT / "reports" / "Reliability_Aware_Gas_Sensor_Research_Report.docx")
-print("saved")
+out = ROOT / "reports" / "Reliability_Aware_Gas_Sensor_Research_Report.docx"
+try:
+    doc.save(out)
+except PermissionError:                       # file open in Word: do not touch it, save next to it
+    out = out.with_name(out.stem + "_updated.docx"); doc.save(out)
+print("saved", out.name)

@@ -10,7 +10,7 @@ from policy import *
 
 ROOT = Path(__file__).resolve().parents[1]; OUT = ROOT / "reports"; OUT.mkdir(exist_ok=True)
 df, feats = load(); df = make_windows(df)
-C = pickle.load(open(ROOT / "models" / "cache.pkl", "rb")); T, bw = C["T"], C["bw"]; win_n = C["win_n"]
+C = pickle.load(open(ROOT / "models" / f"cache{SUFFIX}.pkl", "rb")); T, bw = C["T"], C["bw"]; win_n = C["win_n"]
 E = T["E"]; nwin = T["nwin"]
 def wr(b0, b1): w = np.where((bw >= b0) & (bw <= b1))[0]; return int(w[0]), int(w[-1])
 
@@ -172,7 +172,7 @@ def run_split(name, tau_q=TAU_Q, cost_scen=None, verbose=True, traces_only=None)
     # base-scenario traces for dashboard / figures (first test start, seed 0)
     traces = {}
     s0 = starts(te)[0]
-    for g in base_names + ["Never recalibrate"]:
+    for g in base_names + ["D. Reliability-aware (proposed)", "Never recalibrate"]:
         nm = pick(g, sc0); f = dict(allg[g])[nm]; OB, NR = obs_pack(0)
         r = simulate(f(), T, OB, NR, tau, s0, te[1], win_n=win_n, trace=True); traces[g] = dict(cfg=nm, trace=r["trace"], s0=s0)
     R["traces"] = traces
@@ -193,5 +193,5 @@ if __name__ == "__main__":
             for r in Rt["policy_table"]:
                 if r["c_recal"] == 10 and r["c_oot"] == 2: sens.append(dict(tau_q=tm, tau=Rt["tau"], **r))
     allR["tau_sensitivity"] = sens
-    json.dump(allR, open(OUT / "results.json", "w"), indent=1, default=float)
+    json.dump(allR, open(OUT / f"results{SUFFIX}.json", "w"), indent=1, default=float)
     print("saved")

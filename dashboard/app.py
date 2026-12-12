@@ -4,10 +4,13 @@ import json
 from pathlib import Path
 import pandas as pd, streamlit as st
 import plotly.graph_objects as go
+st.set_page_config(page_title="Gas sensor reliability", layout="wide")
 
 ROOT = Path(__file__).resolve().parents[1]
-R = json.load(open(ROOT / "reports" / "results.json"))
-st.set_page_config(page_title="Gas sensor reliability", layout="wide")
+DATASETS = {"UCI Gas Sensor Array Drift (Dataset 270)": "", "UCI Air Quality, with temperature/humidity": "_air", "UCI Air Quality, sensors only": "_air_noenv"}
+avail = {k: v for k, v in DATASETS.items() if (ROOT / "reports" / f"results{v}.json").exists()}
+ds = st.sidebar.selectbox("Dataset", list(avail))
+R = json.load(open(ROOT / "reports" / f"results{avail[ds]}.json"))
 st.title("Reliability-aware gas-sensor monitoring (research prototype)")
 st.caption("Decision support for research/evaluation on UCI Dataset 270. Not a certified calibration instrument or safety alarm.")
 

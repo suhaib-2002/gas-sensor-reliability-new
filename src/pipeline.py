@@ -9,11 +9,15 @@ from config import *
 warnings.filterwarnings("ignore")
 
 def load():
+    if DATASET.startswith("air"):
+        from data_air import load_air
+        return load_air(env=(DATASET == "air"))
     df = pd.read_csv(__import__("pathlib").Path(__file__).resolve().parents[1] / "data" / "processed_all.csv")
     feats = [c for c in df.columns if c[0] == "s" and c[1].isdigit()]
     return df, feats
 
 def make_windows(df):
+    if "win" in df.columns: return df          # air dataset builds its own calendar windows
     """Assign window ids in acquisition (file) order inside each batch."""
     wid, w = np.zeros(len(df), int), 0
     for b in sorted(df.batch.unique()):
