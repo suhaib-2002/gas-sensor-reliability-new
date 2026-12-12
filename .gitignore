@@ -1,0 +1,7 @@
+# data is a public download (see README); caches are rebuilt by the pipeline
+data/
+models/
+__pycache__/
+*.pyc
+# the written report is delivered separately, not part of the code repo
+reports/*.docx
