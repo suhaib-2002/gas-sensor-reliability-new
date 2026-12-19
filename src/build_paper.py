@@ -249,6 +249,18 @@ for k in REFS:
 for i, k in enumerate(ORDER, 1):
     p = P(f"[{i}] {REFS[k]}", size=9.5, after=3); p.paragraph_format.left_indent = Cm(0.8); p.paragraph_format.first_line_indent = Cm(-0.8)
 
+# ---- layout: tables stay on one page, header rows repeat, page numbers in the footer
+for t in doc.tables:
+    for i, row in enumerate(t.rows):
+        trPr = row._tr.get_or_add_trPr(); trPr.append(OxmlElement("w:cantSplit"))
+        if i == 0: trPr.append(OxmlElement("w:tblHeader"))
+        if i < len(t.rows) - 1:
+            for cell in row.cells:
+                for par in cell.paragraphs: par.paragraph_format.keep_with_next = True
+for sec in doc.sections:
+    par = sec.footer.paragraphs[0]; par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    f = OxmlElement("w:fldSimple"); f.set(qn("w:instr"), "PAGE"); par._p.append(f)
+
 out = ROOT / "reports" / "suhaib_mscs26009_research_paper.docx"
 doc.save(out)
 bad = [p.text[:90] for p in doc.paragraphs if ";" in p.text and not p.text.startswith("[")]
