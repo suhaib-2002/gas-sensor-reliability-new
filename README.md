@@ -29,10 +29,13 @@ The dashboard lets you switch between the three result sets.
 ## Check your own data
 Run the dashboard, choose *Mode -> Check my own data*, upload a CSV (sensor columns, optional time/temperature/humidity, optional reference column). Without reference values only a sudden-shift check is possible; slow drift needs reference spot checks and a span of days or more. SensEURCity experiment: `python src/fetch_senseur.py 10` then `python src/exp3_senseurcity.py`.
 
+## Research paper
+`python src/make_senseur_fig.py` and then `python src/build_paper.py` build `reports/suhaib_mscs26009_research_paper.docx` from the result files.
+
 ## Documents and demo
 - [Research proposal (PDF)](docs/suhaib_mscs26009_research_proposal.pdf): problem statement, literature review, research gap, methodology.
 - [System build and data requirements (PDF)](docs/Gas_Sensor_System_Build_and_Data_Requirements.pdf)
-- [Research report (Word)](docs/Research_Report.docx)
+- [Research paper (Word)](docs/suhaib_mscs26009_research_paper.docx)
 - [Narrated 3-minute research video](demo/suhaib_mscs26009.mp4) (subtitles: `demo/suhaib_mscs26009.srt`)
 
 Author: Suhaib Ahmad.
